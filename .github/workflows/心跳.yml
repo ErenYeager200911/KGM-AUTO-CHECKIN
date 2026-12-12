@@ -14,20 +14,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          token: ${{ secrets.PAT }}
           fetch-depth: 0
-      - name: 写入心跳并提交
+      - name: 启用被停用的工作流
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/workflows" --paginate \
+            --jq '.workflows[] | select(.state != "active") | .id' | while read -r id; do
+            [ -n "$id" ] && gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$id/enable"
+          done
+      - name: 心跳提交
         run: |
           mkdir -p .github
           printf '# Heartbeat\n\nlast: %s\nrun: %s\n' "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > .github/HEARTBEAT.md
-          git config user.name keepalive
-          git config user.email keepalive@users.noreply.github.com
+          git config user.name "ErenYeager200911"
+          git config user.email "ErenYeager200911@users.noreply.github.com"
           git add .github/HEARTBEAT.md
           git diff --staged --quiet && exit 0
           git commit -m "chore: heartbeat $(date -u +%FT%TZ)"
           for i in 1 2 3; do git pull --rebase --autostash && git push && exit 0; sleep 5; done
       - name: 兜底触发签到
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT }}
         run: |
           TODAY=$(date -u +%F)
-          gh run list --workflow=签到.yml --limit 20 --json createdAt --jq '.[].createdAt' | grep -q "^$TODAY" || gh workflow run 签到.yml --ref main || echo 兜底触发失败
+          gh run list --workflow=签到.yml --limit 20 --json createdAt --jq '.[].createdAt' | grep -q "^$TODAY" || gh workflow run 签到.yml --ref main || echo 兜底失败
